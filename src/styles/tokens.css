@@ -1,0 +1,41 @@
+:root {
+  --rail-width: 56px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-14: 56px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Hiragino Kaku Gothic ProN",
+    "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0B0B0B;
+  --surface: #131313;
+  --surface-hover: #1A1A1A;
+  --border: #222222;
+  --text: #EDEDED;
+  --text-muted: #888888;
+  --accent-crimson: #C85A5A;
+  --accent-yellow: #C8A84E;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #FAFAFA;
+  --surface: #FFFFFF;
+  --surface-hover: #F0F0F0;
+  --border: #E5E5E5;
+  --text: #141414;
+  --text-muted: #666666;
+  --accent-crimson: #B44A4A;
+  --accent-yellow: #9E7F2C;
+}
