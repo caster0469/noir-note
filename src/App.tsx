@@ -1,10 +1,16 @@
-import { useCallback, useEffect, useState } from "react";
-import { FolderOpen, Moon, Sun } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CreateModal, type CreateModalMode } from "./components/CreateModal";
+import { ExplorerSidebar } from "./components/ExplorerSidebar";
 import { HomeView } from "./components/HomeView";
 import { LeftRail, type NavView } from "./components/LeftRail";
-import { NoteEditor } from "./components/NoteEditor";
 import { NotebooksView } from "./components/NotebooksView";
+import { NoteEditor, type NoteEditorActions } from "./components/NoteEditor";
+import { ReviewView } from "./components/ReviewView";
+import { SettingsView, type SettingsCategory } from "./components/SettingsView";
+import { StatusBar } from "./components/StatusBar";
+import { TabBar } from "./components/TabBar";
+import { TopBar } from "./components/TopBar";
+import { getVaultDisplayName } from "./lib/format";
 import {
   createNote,
   createNotebook,
@@ -18,17 +24,13 @@ import type { NotebookSummary, NoteSummary, WritingMode } from "./types/vault";
 
 type Theme = "dark" | "light";
 
-interface ActiveNoteState {
-  note: NoteSummary;
-  source: "home" | "notebooks";
-}
-
 interface CreateModalState {
   mode: CreateModalMode;
   initialNotebookSlug: string | null;
 }
 
 const THEME_STORAGE_KEY = "noirnote-theme";
+const EXPLORER_STORAGE_KEY = "noirnote-explorer-open";
 
 function getInitialTheme(): Theme {
   try {
@@ -42,125 +44,37 @@ function getInitialTheme(): Theme {
   return "dark";
 }
 
-function ReviewPlaceholder() {
-  return (
-    <section className="view-container" aria-labelledby="review-title">
-      <header className="view-header">
-        <p className="view-eyebrow">Review</p>
-        <h1 id="review-title" className="view-title">
-          Red Sheet
-        </h1>
-        <p className="view-description">
-          重要語句や採点スタンプの結果をもとに復習するビューです。
-        </p>
-      </header>
-      <div className="placeholder-panel">
-        <p className="placeholder-title">Milestone 3 で実装予定</p>
-        <p className="placeholder-copy">
-          赤シート暗記モードと ○/×/△ の振り返りフィルタがこの画面に追加されます。
-        </p>
-        <div className="accent-swatches" aria-label="Semantic accent palette">
-          <span className="swatch-item">
-            <span className="swatch-dot crimson" aria-hidden="true" />
-            Red Sheet / Crimson
-          </span>
-          <span className="swatch-item">
-            <span className="swatch-dot yellow" aria-hidden="true" />
-            Marker / Yellow
-          </span>
-        </div>
-      </div>
-    </section>
-  );
+function getInitialExplorerOpen(): boolean {
+  try {
+    const saved = window.localStorage.getItem(EXPLORER_STORAGE_KEY);
+    if (saved === "0") {
+      return false;
+    }
+    if (saved === "1") {
+      return true;
+    }
+  } catch {
+    // Ignore storage access errors in restricted webviews.
+  }
+  return true;
 }
 
-interface SettingsViewProps {
-  theme: Theme;
-  onChangeTheme: (theme: Theme) => void;
-  vaultPath: string | null;
-  vaultError: string | null;
-  isSelectingVault: boolean;
-  onSelectVaultFolder: () => void;
-}
-
-function SettingsView({
-  theme,
-  onChangeTheme,
-  vaultPath,
-  vaultError,
-  isSelectingVault,
-  onSelectVaultFolder,
-}: SettingsViewProps) {
-  return (
-    <section className="view-container" aria-labelledby="settings-title">
-      <header className="view-header">
-        <p className="view-eyebrow">Settings</p>
-        <h1 id="settings-title" className="view-title">
-          Preferences
-        </h1>
-        <p className="view-description">外観やワークスペースの基本設定。</p>
-      </header>
-
-      <div className="settings-group">
-        <div className="settings-row">
-          <div>
-            <p className="settings-label">Theme</p>
-            <p className="settings-hint">Noir モノクローム配色の Dark / Light を切り替えます。</p>
-          </div>
-
-          <div className="segmented-control" role="group" aria-label="Theme selection">
-            <button
-              type="button"
-              className={`segmented-option${theme === "dark" ? " is-active" : ""}`}
-              aria-pressed={theme === "dark"}
-              onClick={() => onChangeTheme("dark")}
-            >
-              <Moon size={14} strokeWidth={1.5} aria-hidden="true" />
-              Dark
-            </button>
-            <button
-              type="button"
-              className={`segmented-option${theme === "light" ? " is-active" : ""}`}
-              aria-pressed={theme === "light"}
-              onClick={() => onChangeTheme("light")}
-            >
-              <Sun size={14} strokeWidth={1.5} aria-hidden="true" />
-              Light
-            </button>
-          </div>
-        </div>
-
-        <div className="settings-row">
-          <div className="settings-row-main">
-            <p className="settings-label">Local Vault</p>
-            <p className="settings-path" title={vaultPath ?? undefined}>
-              {vaultPath ?? "Not set"}
-            </p>
-            {vaultError && (
-              <p className="settings-error" role="alert">
-                {vaultError}
-              </p>
-            )}
-          </div>
-
-          <button
-            type="button"
-            className="settings-button"
-            onClick={onSelectVaultFolder}
-            disabled={isSelectingVault}
-          >
-            <FolderOpen size={14} strokeWidth={1.5} aria-hidden="true" />
-            Select Folder
-          </button>
-        </div>
-      </div>
-    </section>
-  );
+function mergeUpdatedNotes(tabs: NoteSummary[], loadedAll: NoteSummary[]): NoteSummary[] {
+  if (tabs.length === 0) {
+    return tabs;
+  }
+  const byId = new Map<string, NoteSummary>();
+  for (const note of loadedAll) {
+    byId.set(note.id, note);
+  }
+  return tabs.map((tab) => byId.get(tab.id) ?? tab);
 }
 
 export default function App() {
   const [activeView, setActiveView] = useState<NavView>("home");
+  const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>("appearance");
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
+  const [isExplorerOpen, setIsExplorerOpen] = useState<boolean>(getInitialExplorerOpen);
   const [vaultPath, setVaultPathState] = useState<string | null>(null);
   const [vaultError, setVaultError] = useState<string | null>(null);
   const [isSelectingVault, setIsSelectingVault] = useState(false);
@@ -169,8 +83,18 @@ export default function App() {
   const [recentNotes, setRecentNotes] = useState<NoteSummary[]>([]);
   const [allNotes, setAllNotes] = useState<NoteSummary[]>([]);
   const [selectedNotebookSlug, setSelectedNotebookSlug] = useState<string | null>(null);
-  const [activeNote, setActiveNote] = useState<ActiveNoteState | null>(null);
+  const [openTabs, setOpenTabs] = useState<NoteSummary[]>([]);
+  const [activeTabId, setActiveTabId] = useState<string | null>(null);
+  const [activeWritingMode, setActiveWritingMode] = useState<WritingMode>("horizontal");
+  const [isRedSheet, setIsRedSheet] = useState(false);
   const [createModal, setCreateModal] = useState<CreateModalState | null>(null);
+
+  const editorActionsRef = useRef<NoteEditorActions | null>(null);
+
+  const activeNote = useMemo(
+    () => (activeTabId ? openTabs.find((tab) => tab.id === activeTabId) ?? null : null),
+    [openTabs, activeTabId]
+  );
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -180,6 +104,14 @@ export default function App() {
       // Ignore storage access errors in restricted webviews.
     }
   }, [theme]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(EXPLORER_STORAGE_KEY, isExplorerOpen ? "1" : "0");
+    } catch {
+      // Ignore storage access errors in restricted webviews.
+    }
+  }, [isExplorerOpen]);
 
   const refreshVaultData = useCallback(async () => {
     setIsLoadingVaultData(true);
@@ -192,6 +124,7 @@ export default function App() {
       setNotebooks(loadedNotebooks);
       setRecentNotes(loadedRecent);
       setAllNotes(loadedAll);
+      setOpenTabs((prev) => mergeUpdatedNotes(prev, loadedAll));
       setSelectedNotebookSlug((prev) => {
         if (prev && loadedNotebooks.some((nb) => nb.slug === prev)) {
           return prev;
@@ -214,6 +147,7 @@ export default function App() {
       ]);
       setRecentNotes(loadedRecent);
       setAllNotes(loadedAll);
+      setOpenTabs((prev) => mergeUpdatedNotes(prev, loadedAll));
     } catch {
       // Keep editor state undisturbed if background list refresh fails.
     }
@@ -277,7 +211,8 @@ export default function App() {
       }
       const summary = await setVaultPath(selected);
       setVaultPathState(summary.path);
-      setActiveNote(null);
+      setOpenTabs([]);
+      setActiveTabId(null);
       await refreshVaultData();
     } catch (err) {
       setVaultError(err instanceof Error ? err.message : String(err));
@@ -287,19 +222,79 @@ export default function App() {
   }
 
   function handleSelectNavView(view: NavView) {
-    setActiveNote(null);
+    setActiveTabId(null);
     setActiveView(view);
   }
 
   function handleOpenNotebook(slug: string) {
-    setActiveNote(null);
+    setActiveTabId(null);
     setSelectedNotebookSlug(slug);
     setActiveView("notebooks");
   }
 
-  function handleOpenNote(note: NoteSummary, source: "home" | "notebooks") {
+  function handleOpenNote(note: NoteSummary) {
     setSelectedNotebookSlug(note.notebookSlug);
-    setActiveNote({ note, source });
+    setOpenTabs((prev) =>
+      prev.some((tab) => tab.id === note.id) ? prev : [...prev, note]
+    );
+    setActiveTabId(note.id);
+    setActiveWritingMode(note.writingMode);
+  }
+
+  function handleSelectTab(noteId: string) {
+    const target = openTabs.find((tab) => tab.id === noteId);
+    if (!target) {
+      return;
+    }
+    setSelectedNotebookSlug(target.notebookSlug);
+    setActiveTabId(target.id);
+    setActiveWritingMode(target.writingMode);
+  }
+
+  function handleCloseTab(noteId: string) {
+    const index = openTabs.findIndex((tab) => tab.id === noteId);
+    if (index === -1) {
+      return;
+    }
+    const nextTabs = openTabs.filter((tab) => tab.id !== noteId);
+    setOpenTabs(nextTabs);
+
+    if (activeTabId === noteId) {
+      if (nextTabs.length === 0) {
+        setActiveTabId(null);
+        setActiveView("home");
+      } else {
+        const nextActive = nextTabs[Math.max(0, index - 1)];
+        setActiveTabId(nextActive.id);
+        setSelectedNotebookSlug(nextActive.notebookSlug);
+        setActiveWritingMode(nextActive.writingMode);
+      }
+    }
+  }
+
+  const handleWritingModeLoaded = useCallback((noteId: string, mode: WritingMode) => {
+    setActiveWritingMode(mode);
+    setOpenTabs((prev) =>
+      prev.map((tab) => (tab.id === noteId ? { ...tab, writingMode: mode } : tab))
+    );
+  }, []);
+
+  const handleTitleChanged = useCallback((noteId: string, nextTitle: string) => {
+    setOpenTabs((prev) =>
+      prev.map((tab) => (tab.id === noteId ? { ...tab, title: nextTitle } : tab))
+    );
+  }, []);
+
+  function handleToggleVertical() {
+    if (!activeNote) {
+      return;
+    }
+    const nextMode: WritingMode = activeWritingMode === "vertical" ? "horizontal" : "vertical";
+    setActiveWritingMode(nextMode);
+    setOpenTabs((prev) =>
+      prev.map((tab) => (tab.id === activeNote.id ? { ...tab, writingMode: nextMode } : tab))
+    );
+    editorActionsRef.current?.setWritingMode(nextMode);
   }
 
   async function handleCreateNotebook(title: string, defaultWritingMode: WritingMode) {
@@ -316,105 +311,205 @@ export default function App() {
     const created = await createNote(notebookSlug, title, writingMode);
     await refreshVaultData();
     setSelectedNotebookSlug(notebookSlug);
-    setActiveNote({
-      note: created,
-      source: activeView === "notebooks" ? "notebooks" : "home",
-    });
+    setOpenTabs((prev) =>
+      prev.some((tab) => tab.id === created.id) ? prev : [...prev, created]
+    );
+    setActiveTabId(created.id);
+    setActiveWritingMode(created.writingMode);
   }
 
+  const vaultName = getVaultDisplayName(vaultPath);
+
   const activeNoteNotebookTitle = activeNote
-    ? (notebooks.find((nb) => nb.slug === activeNote.note.notebookSlug)?.title ??
-      activeNote.note.notebookSlug)
+    ? (notebooks.find((nb) => nb.slug === activeNote.notebookSlug)?.title ??
+      activeNote.notebookSlug)
     : "";
 
-  return (
-    <div className="app-shell">
-      <LeftRail activeView={activeView} onSelectView={handleSelectNavView} />
+  const selectedNotebookTitle = selectedNotebookSlug
+    ? (notebooks.find((nb) => nb.slug === selectedNotebookSlug)?.title ?? null)
+    : null;
 
-      <main className="main-pane">
-        {activeNote ? (
-          <NoteEditor
-            note={activeNote.note}
-            notebookTitle={activeNoteNotebookTitle}
-            source={activeNote.source}
-            onNoteSaved={refreshNotesList}
-            onBackHome={() => {
-              setActiveNote(null);
-              setActiveView("home");
-              void refreshNotesList();
-            }}
-            onBackNotebooks={(slug) => {
-              setActiveNote(null);
-              if (slug) {
-                setSelectedNotebookSlug(slug);
-              }
-              setActiveView("notebooks");
-              void refreshNotesList();
-            }}
+  const topbarContextLabel = activeNote
+    ? activeNoteNotebookTitle
+    : activeView === "notebooks"
+      ? selectedNotebookTitle
+      : activeView === "review"
+        ? "復習"
+        : activeView === "settings"
+          ? "設定"
+          : null;
+
+  const statusModeLabel = activeNote
+    ? activeWritingMode === "vertical"
+      ? "縦書き"
+      : "横書き"
+    : activeView === "home"
+      ? "ホーム"
+      : activeView === "notebooks"
+        ? "ノート"
+        : activeView === "review"
+          ? "復習"
+          : "設定";
+
+  const isHomeActive = !activeNote && activeView === "home";
+
+  return (
+    <div className="ide-shell">
+      <TopBar
+        vaultName={vaultName}
+        contextLabel={topbarContextLabel}
+        theme={theme}
+        isExplorerOpen={isExplorerOpen}
+        onToggleExplorer={() => setIsExplorerOpen((open) => !open)}
+        onToggleTheme={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
+        onSelectVaultFolder={() => void handleSelectVaultFolder()}
+        onOpenCreateNote={() =>
+          setCreateModal({
+            mode: "note",
+            initialNotebookSlug: selectedNotebookSlug ?? notebooks[0]?.slug ?? null,
+          })
+        }
+        onOpenCreateNotebook={() =>
+          setCreateModal({ mode: "notebook", initialNotebookSlug: null })
+        }
+        onSelectView={handleSelectNavView}
+        onOpenSyncSettings={() => {
+          setActiveTabId(null);
+          setSettingsCategory("github");
+          setActiveView("settings");
+        }}
+      />
+
+      <div className="ide-body">
+        <LeftRail
+          activeView={activeView}
+          isNoteActive={activeNote !== null}
+          isExplorerOpen={isExplorerOpen}
+          onSelectView={handleSelectNavView}
+          onToggleExplorer={() => setIsExplorerOpen((open) => !open)}
+        />
+
+        {isExplorerOpen && (
+          <ExplorerSidebar
+            vaultPath={vaultPath}
+            notebooks={notebooks}
+            notes={allNotes}
+            selectedNotebookSlug={selectedNotebookSlug}
+            activeNoteId={activeNote?.id ?? null}
+            isSelectingVault={isSelectingVault}
+            onSelectVaultFolder={() => void handleSelectVaultFolder()}
+            onSelectNotebook={handleOpenNotebook}
+            onOpenNote={handleOpenNote}
+            onOpenCreateNotebook={() =>
+              setCreateModal({ mode: "notebook", initialNotebookSlug: null })
+            }
+            onOpenCreateNote={(notebookSlug) =>
+              setCreateModal({ mode: "note", initialNotebookSlug: notebookSlug })
+            }
+            onCollapse={() => setIsExplorerOpen(false)}
           />
-        ) : (
-          <>
-            {activeView === "home" && (
-              <HomeView
-                vaultPath={vaultPath}
-                vaultError={vaultError}
-                isSelectingVault={isSelectingVault}
-                isLoading={isLoadingVaultData}
-                notebooks={notebooks}
-                recentNotes={recentNotes}
-                onSelectVaultFolder={handleSelectVaultFolder}
-                onSelectNotebook={handleOpenNotebook}
-                onOpenNote={(note) => handleOpenNote(note, "home")}
-                onOpenCreateNotebook={() =>
-                  setCreateModal({ mode: "notebook", initialNotebookSlug: null })
-                }
-                onOpenCreateNote={() =>
-                  setCreateModal({
-                    mode: "note",
-                    initialNotebookSlug: selectedNotebookSlug ?? notebooks[0]?.slug ?? null,
-                  })
-                }
-              />
-            )}
-            {activeView === "notebooks" && (
-              <NotebooksView
-                vaultPath={vaultPath}
-                vaultError={vaultError}
-                isSelectingVault={isSelectingVault}
-                isLoading={isLoadingVaultData}
-                notebooks={notebooks}
-                notes={allNotes}
-                selectedNotebookSlug={selectedNotebookSlug}
-                onSelectVaultFolder={handleSelectVaultFolder}
-                onSelectNotebook={setSelectedNotebookSlug}
-                onOpenNote={(note) => handleOpenNote(note, "notebooks")}
-                onOpenCreateNotebook={() =>
-                  setCreateModal({ mode: "notebook", initialNotebookSlug: null })
-                }
-                onOpenCreateNote={(notebookSlug) =>
-                  setCreateModal({ mode: "note", initialNotebookSlug: notebookSlug })
-                }
-              />
-            )}
-            {activeView === "review" && <ReviewPlaceholder />}
-            {activeView === "settings" && (
-              <SettingsView
-                theme={theme}
-                onChangeTheme={setTheme}
-                vaultPath={vaultPath}
-                vaultError={vaultError}
-                isSelectingVault={isSelectingVault}
-                onSelectVaultFolder={handleSelectVaultFolder}
-              />
-            )}
-          </>
         )}
 
-        <div className="status-indicator" role="status" aria-live="polite">
-          <span className="status-dot" aria-hidden="true" />
-          <span>Local</span>
+        <div className="ide-main-column">
+          <TabBar
+            openTabs={openTabs}
+            activeTabId={activeTabId}
+            isHomeActive={isHomeActive}
+            isVertical={activeWritingMode === "vertical"}
+            isRedSheet={isRedSheet}
+            onSelectHome={() => handleSelectNavView("home")}
+            onSelectTab={handleSelectTab}
+            onCloseTab={handleCloseTab}
+            onToggleVertical={handleToggleVertical}
+            onToggleRedSheet={() => setIsRedSheet((prev) => !prev)}
+          />
+
+          <main className={`main-pane${activeNote ? " is-editor" : ""}`}>
+            {activeNote ? (
+              <NoteEditor
+                note={activeNote}
+                notebookTitle={activeNoteNotebookTitle}
+                isVertical={activeWritingMode === "vertical"}
+                isRedSheet={isRedSheet}
+                actionsRef={editorActionsRef}
+                onWritingModeLoaded={handleWritingModeLoaded}
+                onTitleChanged={handleTitleChanged}
+                onNoteSaved={refreshNotesList}
+              />
+            ) : (
+              <>
+                {activeView === "home" && (
+                  <HomeView
+                    vaultPath={vaultPath}
+                    vaultError={vaultError}
+                    isSelectingVault={isSelectingVault}
+                    isLoading={isLoadingVaultData}
+                    notebooks={notebooks}
+                    recentNotes={recentNotes}
+                    onSelectVaultFolder={() => void handleSelectVaultFolder()}
+                    onSelectNotebook={handleOpenNotebook}
+                    onOpenNote={handleOpenNote}
+                    onOpenCreateNotebook={() =>
+                      setCreateModal({ mode: "notebook", initialNotebookSlug: null })
+                    }
+                    onOpenCreateNote={() =>
+                      setCreateModal({
+                        mode: "note",
+                        initialNotebookSlug: selectedNotebookSlug ?? notebooks[0]?.slug ?? null,
+                      })
+                    }
+                  />
+                )}
+                {activeView === "notebooks" && (
+                  <NotebooksView
+                    vaultPath={vaultPath}
+                    vaultError={vaultError}
+                    isSelectingVault={isSelectingVault}
+                    isLoading={isLoadingVaultData}
+                    notebooks={notebooks}
+                    notes={allNotes}
+                    selectedNotebookSlug={selectedNotebookSlug}
+                    onSelectVaultFolder={() => void handleSelectVaultFolder()}
+                    onSelectNotebook={setSelectedNotebookSlug}
+                    onOpenNote={handleOpenNote}
+                    onOpenCreateNotebook={() =>
+                      setCreateModal({ mode: "notebook", initialNotebookSlug: null })
+                    }
+                    onOpenCreateNote={(notebookSlug) =>
+                      setCreateModal({ mode: "note", initialNotebookSlug: notebookSlug })
+                    }
+                  />
+                )}
+                {activeView === "review" && <ReviewView />}
+                {activeView === "settings" && (
+                  <SettingsView
+                    activeCategory={settingsCategory}
+                    onSelectCategory={setSettingsCategory}
+                    theme={theme}
+                    onChangeTheme={setTheme}
+                    vaultPath={vaultPath}
+                    vaultError={vaultError}
+                    isSelectingVault={isSelectingVault}
+                    onSelectVaultFolder={() => void handleSelectVaultFolder()}
+                    notebookCount={notebooks.length}
+                    noteCount={allNotes.length}
+                  />
+                )}
+              </>
+            )}
+          </main>
         </div>
-      </main>
+      </div>
+
+      <StatusBar
+        vaultName={vaultName}
+        notebookCount={notebooks.length}
+        noteCount={allNotes.length}
+        modeLabel={statusModeLabel}
+        isRedSheet={activeNote !== null && isRedSheet}
+        theme={theme}
+        onToggleTheme={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
+      />
 
       {createModal && (
         <CreateModal
