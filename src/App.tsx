@@ -3,8 +3,8 @@ import { FolderOpen, Moon, Sun } from "lucide-react";
 import { CreateModal, type CreateModalMode } from "./components/CreateModal";
 import { HomeView } from "./components/HomeView";
 import { LeftRail, type NavView } from "./components/LeftRail";
+import { NoteEditor } from "./components/NoteEditor";
 import { NotebooksView } from "./components/NotebooksView";
-import { formatRelativeTime } from "./lib/format";
 import {
   createNote,
   createNotebook,
@@ -40,78 +40,6 @@ function getInitialTheme(): Theme {
     // Ignore storage access errors in restricted webviews.
   }
   return "dark";
-}
-
-interface NotePlaceholderViewProps {
-  note: NoteSummary;
-  notebookTitle: string;
-  source: "home" | "notebooks";
-  onBackHome: () => void;
-  onBackNotebooks: (notebookSlug?: string) => void;
-}
-
-function NotePlaceholderView({
-  note,
-  notebookTitle,
-  source,
-  onBackHome,
-  onBackNotebooks,
-}: NotePlaceholderViewProps) {
-  return (
-    <article className="note-placeholder" aria-labelledby="note-placeholder-title">
-      <nav className="breadcrumb" aria-label="Breadcrumb">
-        <button type="button" className="breadcrumb-link" onClick={onBackHome}>
-          Home
-        </button>
-        {source === "notebooks" && (
-          <>
-            <span className="breadcrumb-sep" aria-hidden="true">
-              /
-            </span>
-            <button type="button" className="breadcrumb-link" onClick={() => onBackNotebooks()}>
-              Notebooks
-            </button>
-          </>
-        )}
-        <span className="breadcrumb-sep" aria-hidden="true">
-          /
-        </span>
-        <button
-          type="button"
-          className="breadcrumb-link"
-          onClick={() => onBackNotebooks(note.notebookSlug)}
-        >
-          {notebookTitle}
-        </button>
-        <span className="breadcrumb-sep" aria-hidden="true">
-          /
-        </span>
-        <span className="breadcrumb-current" aria-current="page">
-          {note.title}
-        </span>
-      </nav>
-
-      <header className="note-placeholder-header">
-        <h1 id="note-placeholder-title" className="note-placeholder-title">
-          {note.title}
-        </h1>
-        <div className="note-placeholder-meta">
-          <span className="noir-badge">{notebookTitle}</span>
-          {note.writingMode === "vertical" && <span className="noir-badge">縦書き</span>}
-          <span>{formatRelativeTime(note.updatedAt)}</span>
-          <span aria-hidden="true">·</span>
-          <span className="note-placeholder-path">{note.relativePath}</span>
-        </div>
-      </header>
-
-      <div className="placeholder-panel">
-        <p className="placeholder-title">TipTap エディタは Milestone 1 で実装予定</p>
-        <p className="placeholder-copy">
-          ノートのメタデータと Markdown ファイルは Local Vault に保存されています。ブロック編集や縦書き表示はこの領域へ統合されます。
-        </p>
-      </div>
-    </article>
-  );
 }
 
 function ReviewPlaceholder() {
@@ -278,6 +206,19 @@ export default function App() {
     }
   }, []);
 
+  const refreshNotesList = useCallback(async () => {
+    try {
+      const [loadedRecent, loadedAll] = await Promise.all([
+        listRecentNotes(10),
+        listRecentNotes(500),
+      ]);
+      setRecentNotes(loadedRecent);
+      setAllNotes(loadedAll);
+    } catch {
+      // Keep editor state undisturbed if background list refresh fails.
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -392,13 +333,15 @@ export default function App() {
 
       <main className="main-pane">
         {activeNote ? (
-          <NotePlaceholderView
+          <NoteEditor
             note={activeNote.note}
             notebookTitle={activeNoteNotebookTitle}
             source={activeNote.source}
+            onNoteSaved={refreshNotesList}
             onBackHome={() => {
               setActiveNote(null);
               setActiveView("home");
+              void refreshNotesList();
             }}
             onBackNotebooks={(slug) => {
               setActiveNote(null);
@@ -406,6 +349,7 @@ export default function App() {
                 setSelectedNotebookSlug(slug);
               }
               setActiveView("notebooks");
+              void refreshNotesList();
             }}
           />
         ) : (
