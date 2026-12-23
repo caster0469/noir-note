@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BookPlus, FilePlus, FileText, FolderOpen, Plus, Search, X } from "lucide-react";
-import { formatRelativeTime } from "../lib/format";
+import { FileText, FileUp, FolderOpen, Plus, Search, X } from "lucide-react";
+import { formatRelativeTime, getNoteBadges } from "../lib/format";
 import type { NotebookSummary, NoteSummary } from "../types/vault";
 
 interface HomeViewProps {
@@ -31,33 +31,22 @@ export function HomeView({
   onOpenCreateNote,
 }: HomeViewProps) {
   const [query, setQuery] = useState("");
-  const [isNewMenuOpen, setIsNewMenuOpen] = useState(false);
-  const menuWrapRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!isNewMenuOpen) {
-      return;
-    }
-
-    function handlePointerDown(event: MouseEvent) {
-      if (menuWrapRef.current && !menuWrapRef.current.contains(event.target as Node)) {
-        setIsNewMenuOpen(false);
-      }
-    }
-
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setIsNewMenuOpen(false);
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
       }
     }
 
-    document.addEventListener("mousedown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isNewMenuOpen]);
+  }, []);
 
   const notebookTitleBySlug = useMemo(() => {
     const map = new Map<string, string>();
@@ -89,15 +78,16 @@ export function HomeView({
       return (
         note.title.toLowerCase().includes(normalizedQuery) ||
         subjectTitle.toLowerCase().includes(normalizedQuery) ||
-        note.notebookSlug.toLowerCase().includes(normalizedQuery)
+        note.notebookSlug.toLowerCase().includes(normalizedQuery) ||
+        note.tags.some((tag) => tag.toLowerCase().includes(normalizedQuery))
       );
     });
   }, [recentNotes, notebookTitleBySlug, normalizedQuery]);
 
   if (!vaultPath) {
     return (
-      <section className="vault-empty-state" aria-label="Vault not selected">
-        <p className="vault-empty-title">No vault selected</p>
+      <section className="vault-empty-state" aria-label="Vault 未選択">
+        <p className="vault-empty-title">Vault が選択されていません</p>
         {vaultError && (
           <p className="vault-empty-error" role="alert">
             {vaultError}
@@ -110,18 +100,19 @@ export function HomeView({
           disabled={isSelectingVault}
         >
           <FolderOpen size={14} strokeWidth={1.5} aria-hidden="true" />
-          Select Folder
+          フォルダを選択
         </button>
       </section>
     );
   }
 
   return (
-    <section className="home-container" aria-label="Home">
+    <section className="home-container" aria-label="ホーム">
       <div className="home-topbar">
         <div className="home-search-wrap">
           <Search size={14} strokeWidth={1.5} className="home-search-icon" aria-hidden="true" />
           <input
+            ref={searchInputRef}
             type="text"
             className="home-search-input"
             value={query}
@@ -145,63 +136,53 @@ export function HomeView({
           )}
         </div>
 
-        <div className="new-menu-wrap" ref={menuWrapRef}>
+        <div className="home-actions">
           <button
             type="button"
             className="noir-button"
-            aria-haspopup="menu"
-            aria-expanded={isNewMenuOpen}
-            onClick={() => setIsNewMenuOpen((open) => !open)}
+            disabled
+            title="PDF読込は Milestone 3 で実装予定"
           >
-            <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
-            New
+            <FileUp size={14} strokeWidth={1.5} aria-hidden="true" />
+            <span>+ PDF読込</span>
           </button>
 
-          {isNewMenuOpen && (
-            <div className="new-menu-popover" role="menu" aria-label="新規作成">
-              <button
-                type="button"
-                role="menuitem"
-                className="new-menu-item"
-                onClick={() => {
-                  setIsNewMenuOpen(false);
-                  onOpenCreateNote();
-                }}
-              >
-                <FilePlus size={14} strokeWidth={1.5} className="new-menu-item-icon" aria-hidden="true" />
-                新規ノート
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="new-menu-item"
-                onClick={() => {
-                  setIsNewMenuOpen(false);
-                  onOpenCreateNotebook();
-                }}
-              >
-                <BookPlus size={14} strokeWidth={1.5} className="new-menu-item-icon" aria-hidden="true" />
-                新規教科
-              </button>
-            </div>
-          )}
+          <button
+            type="button"
+            className="noir-button noir-button-primary"
+            onClick={onOpenCreateNote}
+          >
+            <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+            <span>新規ノート</span>
+          </button>
         </div>
       </div>
 
       {vaultError && (
-        <p className="vault-empty-error" role="alert" style={{ marginBottom: "24px" }}>
+        <p className="vault-empty-error" role="alert" style={{ marginBottom: "20px" }}>
           {vaultError}
         </p>
       )}
 
       <section className="home-section" aria-labelledby="home-notebooks-heading">
         <div className="home-section-header">
-          <h2 id="home-notebooks-heading" className="home-section-title">
-            Notebooks
-          </h2>
-          {!isLoading && notebooks.length > 0 && (
-            <span className="home-section-count">{filteredNotebooks.length}</span>
-          )}
+          <div className="home-section-title-wrap">
+            <h2 id="home-notebooks-heading" className="home-section-title">
+              ノート棚
+            </h2>
+            {!isLoading && notebooks.length > 0 && (
+              <span className="home-section-count">{filteredNotebooks.length}</span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            className="home-inline-action"
+            onClick={onOpenCreateNotebook}
+          >
+            <Plus size={12} strokeWidth={1.75} aria-hidden="true" />
+            <span>新規教科</span>
+          </button>
         </div>
 
         {isLoading && notebooks.length === 0 ? (
@@ -254,12 +235,14 @@ export function HomeView({
 
       <section className="home-section" aria-labelledby="home-recent-heading">
         <div className="home-section-header">
-          <h2 id="home-recent-heading" className="home-section-title">
-            Recent
-          </h2>
-          {!isLoading && recentNotes.length > 0 && (
-            <span className="home-section-count">{filteredRecentNotes.length}</span>
-          )}
+          <div className="home-section-title-wrap">
+            <h2 id="home-recent-heading" className="home-section-title">
+              最近のノート
+            </h2>
+            {!isLoading && recentNotes.length > 0 && (
+              <span className="home-section-count">{filteredRecentNotes.length}</span>
+            )}
+          </div>
         </div>
 
         {isLoading && recentNotes.length === 0 ? (
@@ -283,26 +266,46 @@ export function HomeView({
             <p className="section-empty-text">一致するノートはありません。</p>
           </div>
         ) : (
-          <div className="note-list" role="list">
+          <div className="recent-table" role="table" aria-label="最近のノート">
+            <div className="recent-table-head" role="row">
+              <span role="columnheader">ノート</span>
+              <span role="columnheader">教科</span>
+              <span role="columnheader">属性</span>
+              <span role="columnheader" className="is-right">
+                更新
+              </span>
+            </div>
             {filteredRecentNotes.map((note) => {
               const subjectTitle = notebookTitleBySlug.get(note.notebookSlug) ?? note.notebookSlug;
+              const badges = getNoteBadges(note);
               return (
                 <button
                   key={note.id}
                   type="button"
-                  role="listitem"
-                  className="note-row"
+                  role="row"
+                  className="recent-table-row"
                   onClick={() => onOpenNote(note)}
                 >
-                  <FileText size={14} strokeWidth={1.5} className="note-row-icon" aria-hidden="true" />
-                  <span className="note-row-title">{note.title}</span>
-                  <span className="note-row-badges">
-                    <span className="noir-badge">{subjectTitle}</span>
-                    {note.writingMode === "vertical" && (
-                      <span className="noir-badge">縦書き</span>
-                    )}
+                  <span role="cell" className="recent-cell-title">
+                    <FileText
+                      size={13}
+                      strokeWidth={1.5}
+                      className="note-row-icon"
+                      aria-hidden="true"
+                    />
+                    <span className="note-row-title">{note.title}</span>
                   </span>
-                  <span className="note-row-time">{formatRelativeTime(note.updatedAt)}</span>
+                  <span role="cell" className="recent-cell-subject">
+                    <span className="noir-badge">{subjectTitle}</span>
+                  </span>
+                  <span role="cell" className="recent-cell-badges">
+                    {badges.isVertical && <span className="noir-badge noir-badge-quiet">縦書き</span>}
+                    {badges.hasDiagram && <span className="noir-badge noir-badge-quiet">図解</span>}
+                    {badges.hasPdf && <span className="noir-badge noir-badge-quiet">PDF</span>}
+                  </span>
+                  <span role="cell" className="note-row-time">
+                    {formatRelativeTime(note.updatedAt)}
+                  </span>
                 </button>
               );
             })}

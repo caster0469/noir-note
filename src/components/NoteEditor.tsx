@@ -1,5 +1,6 @@
 import {
   type CSSProperties,
+  type MutableRefObject,
   useCallback,
   useEffect,
   useMemo,
@@ -18,7 +19,6 @@ import {
 } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import {
-  ArrowLeft,
   Code2,
   Heading1,
   Heading2,
@@ -29,6 +29,7 @@ import {
   Quote,
   SquareTerminal,
 } from "lucide-react";
+import { formatRelativeTime } from "../lib/format";
 import {
   type NoteFrontmatter,
   type TipTapDoc,
@@ -39,7 +40,7 @@ import {
   tipTapJsonToMarkdown,
 } from "../lib/markdown";
 import { readNote, writeNote } from "../lib/vault";
-import type { NoteSummary } from "../types/vault";
+import type { NoteSummary, WritingMode } from "../types/vault";
 import { EditorToolbar } from "./EditorToolbar";
 
 type SaveStatus = "idle" | "loading" | "saving" | "saved" | "error";
@@ -443,31 +444,66 @@ interface PendingSnapshot {
   body: string;
 }
 
+interface OutlineItem {
+  level: number;
+  text: string;
+}
+
+function extractOutlineFromJson(doc: TipTapDoc): OutlineItem[] {
+  const items: OutlineItem[] = [];
+  for (const node of doc.content ?? []) {
+    if (node.type === "heading") {
+      const level = typeof node.attrs?.level === "number" ? node.attrs.level : 1;
+      const text = (node.content ?? [])
+        .map((child) => (typeof child.text === "string" ? child.text : ""))
+        .join("")
+        .trim();
+      if (text) {
+        items.push({ level, text });
+      }
+    }
+  }
+  return items;
+}
+
+export interface NoteEditorActions {
+  setWritingMode: (nextMode: WritingMode) => void;
+  flushPendingSave: () => Promise<void>;
+}
+
 const AUTOSAVE_DEBOUNCE_MS = 500;
 
 export interface NoteEditorProps {
   note: NoteSummary;
   notebookTitle: string;
-  source: "home" | "notebooks";
-  onBackHome: () => void;
-  onBackNotebooks: (notebookSlug?: string) => void;
+  isVertical: boolean;
+  isRedSheet: boolean;
+  actionsRef?: MutableRefObject<NoteEditorActions | null>;
+  onWritingModeLoaded?: (noteId: string, mode: WritingMode) => void;
+  onTitleChanged?: (noteId: string, title: string) => void;
   onNoteSaved?: () => void | Promise<void>;
 }
 
 export function NoteEditor({
   note,
   notebookTitle,
-  source,
-  onBackHome,
-  onBackNotebooks,
+  isVertical,
+  isRedSheet,
+  actionsRef,
+  onWritingModeLoaded,
+  onTitleChanged,
   onNoteSaved,
 }: NoteEditorProps) {
   const [title, setTitle] = useState(note.title);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("loading");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [slashMenu, setSlashMenu] = useState<SlashMenuState | null>(null);
+  const [inspectorTab, setInspectorTab] = useState<"outline" | "properties">("outline");
+  const [outlineItems, setOutlineItems] = useState<OutlineItem[]>([]);
+  const [noteTags, setNoteTags] = useState<string[]>(note.tags);
+  const [noteUpdatedAt, setNoteUpdatedAt] = useState<string>(note.updatedAt);
 
-  const containerRef = useRef<HTMLElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const titleInputRef = useRef<HTMLTextAreaElement | null>(null);
   const isHydratingRef = useRef(true);
   const loadedPathRef = useRef<string | null>(null);
@@ -479,9 +515,13 @@ export function NoteEditor({
   const slashMenuRef = useRef<SlashMenuState | null>(null);
   const filteredCommandsRef = useRef<SlashCommandItem[]>(SLASH_COMMANDS);
   const onNoteSavedRef = useRef(onNoteSaved);
+  const onWritingModeLoadedRef = useRef(onWritingModeLoaded);
+  const onTitleChangedRef = useRef(onTitleChanged);
   const noteRef = useRef(note);
 
   onNoteSavedRef.current = onNoteSaved;
+  onWritingModeLoadedRef.current = onWritingModeLoaded;
+  onTitleChangedRef.current = onTitleChanged;
   noteRef.current = note;
   slashMenuRef.current = slashMenu;
 
@@ -491,9 +531,16 @@ export function NoteEditor({
   );
   filteredCommandsRef.current = filteredCommands;
 
+  const isVerticalRef = useRef(isVertical);
+  isVerticalRef.current = isVertical;
+
   const resizeTitleInput = useCallback(() => {
     const el = titleInputRef.current;
     if (!el) {
+      return;
+    }
+    if (isVerticalRef.current) {
+      el.style.height = "";
       return;
     }
     el.style.height = "auto";
@@ -521,6 +568,9 @@ export function NoteEditor({
 
     if (loadedPathRef.current === snapshot.relativePath) {
       frontmatterRef.current = updatedFrontmatter;
+      if (isMountedRef.current) {
+        setNoteUpdatedAt(updatedFrontmatter.updatedAt);
+      }
     }
     await onNoteSavedRef.current?.();
   }, []);
@@ -549,7 +599,7 @@ export function NoteEditor({
   }, [clearDebounceTimer, persistSnapshot]);
 
   const scheduleSave = useCallback(
-    (nextTitle: string, nextBody: string) => {
+    (nextTitle: string, nextBody: string, nextWritingMode?: WritingMode) => {
       const path = loadedPathRef.current;
       const baseFrontmatter = frontmatterRef.current;
       if (!path || !baseFrontmatter) {
@@ -559,6 +609,7 @@ export function NoteEditor({
       const nextFrontmatter: NoteFrontmatter = {
         ...baseFrontmatter,
         title: nextTitle,
+        ...(nextWritingMode ? { writingMode: nextWritingMode } : {}),
       };
       frontmatterRef.current = nextFrontmatter;
       pendingSnapshotRef.current = {
@@ -686,7 +737,9 @@ export function NoteEditor({
         return;
       }
       updateSlashMenuFromEditor(instance);
-      const bodyMarkdown = tipTapJsonToMarkdown(instance.getJSON() as TipTapDoc);
+      const docJson = instance.getJSON() as TipTapDoc;
+      setOutlineItems(extractOutlineFromJson(docJson));
+      const bodyMarkdown = tipTapJsonToMarkdown(docJson);
       scheduleSave(titleRef.current, bodyMarkdown);
     },
     onSelectionUpdate: ({ editor: instance }) => {
@@ -705,6 +758,25 @@ export function NoteEditor({
       (editor.view as unknown as { __noirEditor?: Editor }).__noirEditor = editor;
     }
   }, [editor]);
+
+  useEffect(() => {
+    if (!actionsRef) {
+      return;
+    }
+    actionsRef.current = {
+      setWritingMode(nextMode: WritingMode) {
+        if (isHydratingRef.current || !editor) {
+          return;
+        }
+        const bodyMarkdown = tipTapJsonToMarkdown(editor.getJSON() as TipTapDoc);
+        scheduleSave(titleRef.current, bodyMarkdown, nextMode);
+      },
+      flushPendingSave,
+    };
+    return () => {
+      actionsRef.current = null;
+    };
+  }, [actionsRef, editor, flushPendingSave, scheduleSave]);
 
   // Track mounted state and flush pending saves on unmount.
   useEffect(() => {
@@ -738,6 +810,9 @@ export function NoteEditor({
       setLoadError(null);
       setSaveStatus("loading");
       setTitle(initialNote.title);
+      setNoteTags(initialNote.tags);
+      setNoteUpdatedAt(initialNote.updatedAt);
+      setOutlineItems([]);
       titleRef.current = initialNote.title;
 
       try {
@@ -747,14 +822,18 @@ export function NoteEditor({
         }
         const parsed = parseNoteMarkdown(raw);
         const resolvedTitle = parsed.frontmatter.title || initialNote.title;
+        const resolvedWritingMode: WritingMode =
+          parsed.frontmatter.writingMode || initialNote.writingMode;
+        const resolvedTags =
+          parsed.frontmatter.tags.length > 0 ? parsed.frontmatter.tags : initialNote.tags;
+        const resolvedUpdatedAt = parsed.frontmatter.updatedAt || initialNote.updatedAt;
         const normalizedFrontmatter: NoteFrontmatter = {
           ...parsed.frontmatter,
           id: parsed.frontmatter.id || initialNote.id,
           title: resolvedTitle,
-          writingMode: parsed.frontmatter.writingMode || initialNote.writingMode,
-          tags:
-            parsed.frontmatter.tags.length > 0 ? parsed.frontmatter.tags : initialNote.tags,
-          updatedAt: parsed.frontmatter.updatedAt || initialNote.updatedAt,
+          writingMode: resolvedWritingMode,
+          tags: resolvedTags,
+          updatedAt: resolvedUpdatedAt,
         };
 
         const editorBody = stripLeadingMatchingHeading(parsed.body, resolvedTitle);
@@ -764,6 +843,10 @@ export function NoteEditor({
         frontmatterRef.current = normalizedFrontmatter;
         titleRef.current = resolvedTitle;
         setTitle(resolvedTitle);
+        setNoteTags(resolvedTags);
+        setNoteUpdatedAt(resolvedUpdatedAt);
+        setOutlineItems(extractOutlineFromJson(docJson));
+        onWritingModeLoadedRef.current?.(initialNote.id, resolvedWritingMode);
         editor.commands.setContent(docJson as JSONContent, { emitUpdate: false });
         setSaveStatus("saved");
         window.requestAnimationFrame(() => {
@@ -791,12 +874,13 @@ export function NoteEditor({
 
   useEffect(() => {
     resizeTitleInput();
-  }, [title, resizeTitleInput]);
+  }, [title, isVertical, resizeTitleInput]);
 
   function handleTitleChange(nextValue: string) {
     const cleaned = nextValue.replace(/\r?\n/g, "");
     setTitle(cleaned);
     titleRef.current = cleaned;
+    onTitleChangedRef.current?.(note.id, cleaned);
     if (isHydratingRef.current || !editor) {
       return;
     }
@@ -814,20 +898,6 @@ export function NoteEditor({
     }
   }
 
-  async function handleNavigateBack() {
-    await flushPendingSave();
-    if (source === "notebooks") {
-      onBackNotebooks(note.notebookSlug);
-    } else {
-      onBackHome();
-    }
-  }
-
-  async function handleNavigateNotebook() {
-    await flushPendingSave();
-    onBackNotebooks(note.notebookSlug);
-  }
-
   const displayTitle = title.trim() || "無題のノート";
   const saveLabel =
     saveStatus === "saving"
@@ -842,123 +912,166 @@ export function NoteEditor({
 
   return (
     <article
-      ref={containerRef}
-      className="note-editor-shell"
+      className={`note-editor-shell${isVertical ? " is-vertical" : ""}${isRedSheet ? " is-red-sheet" : ""}`}
       aria-label={displayTitle}
     >
-      <header className="editor-topbar">
-        <div className="editor-topbar-left">
-          <button
-            type="button"
-            className="editor-back-button"
-            onClick={() => void handleNavigateBack()}
-            aria-label={source === "notebooks" ? "Notebooks に戻る" : "Home に戻る"}
-          >
-            <ArrowLeft size={14} strokeWidth={1.5} aria-hidden="true" />
-            <span>{source === "notebooks" ? "Notebooks" : "Home"}</span>
-          </button>
+      <EditorToolbar
+        editor={editor}
+        breadcrumb={notebookTitle}
+        saveLabel={saveLabel}
+        saveIsError={saveStatus === "error"}
+      />
 
-          <span className="editor-topbar-divider" aria-hidden="true" />
-
-          <nav className="editor-breadcrumb" aria-label="Breadcrumb">
-            <button
-              type="button"
-              className="editor-breadcrumb-link"
-              onClick={() => void handleNavigateNotebook()}
-            >
-              {notebookTitle}
-            </button>
-            <span className="editor-breadcrumb-sep" aria-hidden="true">
-              /
-            </span>
-            <span className="editor-breadcrumb-current" aria-current="page">
-              {displayTitle}
-            </span>
-          </nav>
-        </div>
-
-        <span
-          className={`editor-save-status${saveStatus === "error" ? " is-error" : ""}`}
-          role="status"
-          aria-live="polite"
-        >
-          {saveLabel}
-        </span>
-      </header>
-
-      <EditorToolbar editor={editor} />
-
-      <div className="editor-canvas">
-        {loadError ? (
-          <div className="placeholder-panel">
-            <p className="placeholder-title">ノートを読み込めませんでした</p>
-            <p className="placeholder-copy">{loadError}</p>
-          </div>
-        ) : (
-          <>
-            <textarea
-              ref={titleInputRef}
-              rows={1}
-              className="editor-title-input"
-              value={title}
-              onChange={(e) => handleTitleChange(e.target.value)}
-              onKeyDown={handleTitleKeyDown}
-              placeholder="無題のノート"
-              aria-label="ノートタイトル"
-              spellCheck={false}
-            />
-
-            <EditorContent editor={editor} className="editor-content-wrap" />
-          </>
-        )}
-      </div>
-
-      {slashMenu && editor && (
+      <div className="editor-workspace">
         <div
-          className="slash-menu"
-          role="listbox"
-          aria-label="ブロックを挿入"
-          style={
-            {
-              top: `${slashMenu.top}px`,
-              left: `${slashMenu.left}px`,
-            } satisfies CSSProperties
-          }
+          ref={containerRef}
+          className={`editor-scroll-pane${isVertical ? " is-vertical" : ""}`}
         >
-          {filteredCommands.length === 0 ? (
-            <div className="slash-menu-empty">一致するブロックがありません</div>
-          ) : (
-            filteredCommands.map((item, index) => {
-              const Icon = item.icon;
-              const isSelected = index === slashMenu.selectedIndex;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="option"
-                  aria-selected={isSelected}
-                  className={`slash-menu-item${isSelected ? " is-selected" : ""}`}
-                  onMouseEnter={() =>
-                    setSlashMenu((prev) => (prev ? { ...prev, selectedIndex: index } : null))
-                  }
-                  onMouseDown={(event) => {
-                    event.preventDefault();
-                    executeSlashCommand(editor, item, slashMenu.range);
-                  }}
-                >
-                  <span className="slash-menu-icon" aria-hidden="true">
-                    <Icon size={14} strokeWidth={1.5} />
-                  </span>
-                  <span className="slash-menu-copy">
-                    <span className="slash-menu-label">{item.label}</span>
-                    <span className="slash-menu-desc">{item.description}</span>
-                  </span>
-                </button>
-              );
-            })
+          <div className={`editor-canvas${isVertical ? " is-vertical" : ""}`}>
+            {loadError ? (
+              <div className="placeholder-panel">
+                <p className="placeholder-title">ノートを読み込めませんでした</p>
+                <p className="placeholder-copy">{loadError}</p>
+              </div>
+            ) : (
+              <>
+                <textarea
+                  ref={titleInputRef}
+                  rows={1}
+                  className="editor-title-input"
+                  value={title}
+                  onChange={(e) => handleTitleChange(e.target.value)}
+                  onKeyDown={handleTitleKeyDown}
+                  placeholder="無題のノート"
+                  aria-label="ノートタイトル"
+                  spellCheck={false}
+                />
+
+                <EditorContent editor={editor} className="editor-content-wrap" />
+              </>
+            )}
+          </div>
+
+          {slashMenu && editor && (
+            <div
+              className="slash-menu"
+              role="listbox"
+              aria-label="ブロックを挿入"
+              style={
+                {
+                  top: `${slashMenu.top}px`,
+                  left: `${slashMenu.left}px`,
+                } satisfies CSSProperties
+              }
+            >
+              {filteredCommands.length === 0 ? (
+                <div className="slash-menu-empty">一致するブロックがありません</div>
+              ) : (
+                filteredCommands.map((item, index) => {
+                  const Icon = item.icon;
+                  const isSelected = index === slashMenu.selectedIndex;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      className={`slash-menu-item${isSelected ? " is-selected" : ""}`}
+                      onMouseEnter={() =>
+                        setSlashMenu((prev) => (prev ? { ...prev, selectedIndex: index } : null))
+                      }
+                      onMouseDown={(event) => {
+                        event.preventDefault();
+                        executeSlashCommand(editor, item, slashMenu.range);
+                      }}
+                    >
+                      <span className="slash-menu-icon" aria-hidden="true">
+                        <Icon size={14} strokeWidth={1.5} />
+                      </span>
+                      <span className="slash-menu-copy">
+                        <span className="slash-menu-label">{item.label}</span>
+                        <span className="slash-menu-desc">{item.description}</span>
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
           )}
         </div>
-      )}
+
+        {isVertical && (
+          <aside className="editor-inspector" aria-label="インスペクタ">
+            <div className="inspector-tabs" role="tablist" aria-label="インスペクタ切替">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === "outline"}
+                className={`inspector-tab${inspectorTab === "outline" ? " is-active" : ""}`}
+                onClick={() => setInspectorTab("outline")}
+              >
+                アウトライン
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === "properties"}
+                className={`inspector-tab${inspectorTab === "properties" ? " is-active" : ""}`}
+                onClick={() => setInspectorTab("properties")}
+              >
+                プロパティ
+              </button>
+            </div>
+
+            <div className="inspector-body" role="tabpanel">
+              {inspectorTab === "outline" ? (
+                outlineItems.length === 0 ? (
+                  <p className="inspector-empty">見出しがありません</p>
+                ) : (
+                  <ul className="inspector-outline-list">
+                    {outlineItems.map((item, idx) => (
+                      <li
+                        key={`${item.level}-${idx}-${item.text}`}
+                        className={`inspector-outline-item level-${Math.min(item.level, 3)}`}
+                      >
+                        <span className="inspector-outline-level">H{item.level}</span>
+                        <span className="inspector-outline-text">{item.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              ) : (
+                <dl className="inspector-props">
+                  <div className="inspector-prop-row">
+                    <dt>書字方向</dt>
+                    <dd>縦書き</dd>
+                  </div>
+                  <div className="inspector-prop-row">
+                    <dt>教科</dt>
+                    <dd>{notebookTitle}</dd>
+                  </div>
+                  <div className="inspector-prop-row">
+                    <dt>ファイル</dt>
+                    <dd className="is-mono" title={note.relativePath}>
+                      {note.relativePath}
+                    </dd>
+                  </div>
+                  <div className="inspector-prop-row">
+                    <dt>タグ</dt>
+                    <dd>
+                      {noteTags.length > 0 ? noteTags.map((t) => `#${t}`).join(" ") : "なし"}
+                    </dd>
+                  </div>
+                  <div className="inspector-prop-row">
+                    <dt>更新</dt>
+                    <dd className="is-mono">{formatRelativeTime(noteUpdatedAt) || "-"}</dd>
+                  </div>
+                </dl>
+              )}
+            </div>
+          </aside>
+        )}
+      </div>
     </article>
   );
 }

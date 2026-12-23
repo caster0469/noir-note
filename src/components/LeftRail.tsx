@@ -1,10 +1,13 @@
-import { BookOpen, Home, RotateCcw, Settings } from "lucide-react";
+import { BookOpen, Home, PanelLeft, RotateCcw, Settings } from "lucide-react";
 
 export type NavView = "home" | "notebooks" | "review" | "settings";
 
 interface LeftRailProps {
   activeView: NavView;
+  isNoteActive: boolean;
+  isExplorerOpen: boolean;
   onSelectView: (view: NavView) => void;
+  onToggleExplorer: () => void;
 }
 
 const PRIMARY_ITEMS: ReadonlyArray<{
@@ -12,24 +15,26 @@ const PRIMARY_ITEMS: ReadonlyArray<{
   label: string;
   Icon: typeof Home;
 }> = [
-  { id: "home", label: "Home", Icon: Home },
-  { id: "notebooks", label: "Notebooks", Icon: BookOpen },
-  { id: "review", label: "Review", Icon: RotateCcw },
+  { id: "home", label: "ホーム", Icon: Home },
+  { id: "notebooks", label: "ノート", Icon: BookOpen },
+  { id: "review", label: "復習", Icon: RotateCcw },
 ];
 
-export function LeftRail({ activeView, onSelectView }: LeftRailProps) {
+export function LeftRail({
+  activeView,
+  isNoteActive,
+  isExplorerOpen,
+  onSelectView,
+  onToggleExplorer,
+}: LeftRailProps) {
   return (
-    <aside className="left-rail" aria-label="Primary navigation">
-      <div className="rail-brand" aria-label="NoirNote">
-        <span className="rail-mark" aria-hidden="true">
-          N
-        </span>
-        <span className="rail-brand-label">NoirNote</span>
-      </div>
-
-      <nav className="rail-nav" aria-label="Workspace">
+    <aside className="left-rail" aria-label="ナビゲーションレール">
+      <nav className="rail-nav" aria-label="ワークスペース">
         {PRIMARY_ITEMS.map(({ id, label, Icon }) => {
-          const isActive = activeView === id;
+          const isActive =
+            id === "notebooks"
+              ? isNoteActive || activeView === "notebooks"
+              : !isNoteActive && activeView === id;
           return (
             <button
               key={id}
@@ -40,7 +45,7 @@ export function LeftRail({ activeView, onSelectView }: LeftRailProps) {
               aria-current={isActive ? "page" : undefined}
               title={label}
             >
-              <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
+              <Icon size={17} strokeWidth={1.5} aria-hidden="true" />
             </button>
           );
         })}
@@ -49,13 +54,24 @@ export function LeftRail({ activeView, onSelectView }: LeftRailProps) {
       <div className="rail-bottom">
         <button
           type="button"
-          className={`rail-button${activeView === "settings" ? " is-active" : ""}`}
-          onClick={() => onSelectView("settings")}
-          aria-label="Settings"
-          aria-current={activeView === "settings" ? "page" : undefined}
-          title="Settings"
+          className={`rail-button${isExplorerOpen ? " is-toggled" : ""}`}
+          onClick={onToggleExplorer}
+          aria-label="エクスプローラーを表示切替"
+          aria-pressed={isExplorerOpen}
+          title="エクスプローラー"
         >
-          <Settings size={18} strokeWidth={1.5} aria-hidden="true" />
+          <PanelLeft size={17} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          className={`rail-button${!isNoteActive && activeView === "settings" ? " is-active" : ""}`}
+          onClick={() => onSelectView("settings")}
+          aria-label="設定"
+          aria-current={!isNoteActive && activeView === "settings" ? "page" : undefined}
+          title="設定"
+        >
+          <Settings size={17} strokeWidth={1.5} aria-hidden="true" />
         </button>
       </div>
     </aside>
