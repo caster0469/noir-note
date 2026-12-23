@@ -17,8 +17,128 @@
   gap: var(--space-4);
   min-height: 36px;
   padding-bottom: var(--space-3);
-  margin-bottom: var(--space-8);
+  margin-bottom: 0;
   border-bottom: 1px solid var(--border);
+}
+
+/* Sticky single-row click toolbar directly below the top bar */
+.editor-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 5px 0;
+  margin-bottom: var(--space-8);
+  background-color: var(--bg);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+  user-select: none;
+}
+
+.editor-toolbar::-webkit-scrollbar {
+  display: none;
+}
+
+.editor-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.editor-toolbar-sep {
+  width: 1px;
+  height: 16px;
+  background-color: var(--border);
+  flex-shrink: 0;
+}
+
+.editor-toolbar-label-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 26px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.editor-toolbar-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-muted);
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.editor-toolbar-button.is-text {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.01em;
+}
+
+.editor-toolbar-button.is-bold {
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.editor-toolbar-button.is-italic {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-size: 13px;
+}
+
+.editor-toolbar-button.is-swatch {
+  min-width: 26px;
+  padding: 0 5px;
+}
+
+.editor-toolbar-button:hover {
+  color: var(--text);
+  background-color: var(--surface-hover);
+}
+
+.editor-toolbar-button.is-active {
+  color: var(--text);
+  background-color: var(--surface-hover);
+  border-color: var(--border);
+}
+
+.editor-toolbar-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid var(--border);
+}
+
+.editor-toolbar-swatch.is-yellow {
+  background-color: var(--accent-yellow);
+  opacity: 0.8;
+}
+
+.editor-toolbar-swatch.is-crimson {
+  background-color: var(--accent-crimson);
+  opacity: 0.8;
+}
+
+.editor-toolbar-button.is-active .editor-toolbar-swatch {
+  opacity: 1;
+  border-color: var(--text-muted);
 }
 
 .editor-topbar-left {
@@ -237,6 +357,18 @@
   background-color: var(--surface-hover);
   border-bottom: 1px solid var(--text-muted);
   border-radius: 2px;
+}
+
+.noir-tiptap mark[data-color="yellow"] {
+  background-color: rgba(200, 168, 78, 0.22);
+  background-color: color-mix(in srgb, var(--accent-yellow) 22%, transparent);
+  border-bottom-color: var(--accent-yellow);
+}
+
+.noir-tiptap mark[data-color="crimson"] {
+  background-color: rgba(200, 90, 90, 0.22);
+  background-color: color-mix(in srgb, var(--accent-crimson) 22%, transparent);
+  border-bottom-color: var(--accent-crimson);
 }
 
 .noir-tiptap ul,
