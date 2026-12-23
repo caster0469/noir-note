@@ -1,9 +1,32 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FolderOpen, Moon, Sun } from "lucide-react";
+import { CreateModal, type CreateModalMode } from "./components/CreateModal";
+import { HomeView } from "./components/HomeView";
 import { LeftRail, type NavView } from "./components/LeftRail";
-import { getVaultPath, pickVaultFolder, setVaultPath } from "./lib/vault";
+import { NotebooksView } from "./components/NotebooksView";
+import { formatRelativeTime } from "./lib/format";
+import {
+  createNote,
+  createNotebook,
+  getVaultPath,
+  listNotebooks,
+  listRecentNotes,
+  pickVaultFolder,
+  setVaultPath,
+} from "./lib/vault";
+import type { NotebookSummary, NoteSummary, WritingMode } from "./types/vault";
 
 type Theme = "dark" | "light";
+
+interface ActiveNoteState {
+  note: NoteSummary;
+  source: "home" | "notebooks";
+}
+
+interface CreateModalState {
+  mode: CreateModalMode;
+  initialNotebookSlug: string | null;
+}
 
 const THEME_STORAGE_KEY = "noirnote-theme";
 
@@ -19,47 +42,75 @@ function getInitialTheme(): Theme {
   return "dark";
 }
 
-function HomePlaceholder() {
-  return (
-    <section className="view-container" aria-labelledby="home-title">
-      <header className="view-header">
-        <p className="view-eyebrow">Home</p>
-        <h1 id="home-title" className="view-title">
-          Bookshelf
-        </h1>
-        <p className="view-description">
-          縦長ブック形式で科目ごとのノートを一覧するホーム画面のプレースホルダーです。
-        </p>
-      </header>
-      <div className="placeholder-panel">
-        <p className="placeholder-title">Milestone 1 以降で実装予定</p>
-        <p className="placeholder-copy">
-          Local Vault 連携およびポートレートブック型の本棚レイアウトは後続マイルストーンで追加されます。
-        </p>
-      </div>
-    </section>
-  );
+interface NotePlaceholderViewProps {
+  note: NoteSummary;
+  notebookTitle: string;
+  source: "home" | "notebooks";
+  onBackHome: () => void;
+  onBackNotebooks: (notebookSlug?: string) => void;
 }
 
-function NotebooksPlaceholder() {
+function NotePlaceholderView({
+  note,
+  notebookTitle,
+  source,
+  onBackHome,
+  onBackNotebooks,
+}: NotePlaceholderViewProps) {
   return (
-    <section className="view-container" aria-labelledby="notebooks-title">
-      <header className="view-header">
-        <p className="view-eyebrow">Notebooks</p>
-        <h1 id="notebooks-title" className="view-title">
-          Editor Workspace
+    <article className="note-placeholder" aria-labelledby="note-placeholder-title">
+      <nav className="breadcrumb" aria-label="Breadcrumb">
+        <button type="button" className="breadcrumb-link" onClick={onBackHome}>
+          Home
+        </button>
+        {source === "notebooks" && (
+          <>
+            <span className="breadcrumb-sep" aria-hidden="true">
+              /
+            </span>
+            <button type="button" className="breadcrumb-link" onClick={() => onBackNotebooks()}>
+              Notebooks
+            </button>
+          </>
+        )}
+        <span className="breadcrumb-sep" aria-hidden="true">
+          /
+        </span>
+        <button
+          type="button"
+          className="breadcrumb-link"
+          onClick={() => onBackNotebooks(note.notebookSlug)}
+        >
+          {notebookTitle}
+        </button>
+        <span className="breadcrumb-sep" aria-hidden="true">
+          /
+        </span>
+        <span className="breadcrumb-current" aria-current="page">
+          {note.title}
+        </span>
+      </nav>
+
+      <header className="note-placeholder-header">
+        <h1 id="note-placeholder-title" className="note-placeholder-title">
+          {note.title}
         </h1>
-        <p className="view-description">
-          ブロックエディタ・縦書き・構造化 Diagram Block・Split PDF を統合する作業領域です。
-        </p>
+        <div className="note-placeholder-meta">
+          <span className="noir-badge">{notebookTitle}</span>
+          {note.writingMode === "vertical" && <span className="noir-badge">縦書き</span>}
+          <span>{formatRelativeTime(note.updatedAt)}</span>
+          <span aria-hidden="true">·</span>
+          <span className="note-placeholder-path">{note.relativePath}</span>
+        </div>
       </header>
+
       <div className="placeholder-panel">
-        <p className="placeholder-title">Milestone 1–3 で順次実装予定</p>
+        <p className="placeholder-title">TipTap エディタは Milestone 1 で実装予定</p>
         <p className="placeholder-copy">
-          TipTap ベースのブロック編集、縦書き切り替え、フリーハンド不要の Diagram Block、PDF 並列表示と採点スタンプをここへ配置します。
+          ノートのメタデータと Markdown ファイルは Local Vault に保存されています。ブロック編集や縦書き表示はこの領域へ統合されます。
         </p>
       </div>
-    </section>
+    </article>
   );
 }
 
@@ -185,6 +236,13 @@ export default function App() {
   const [vaultPath, setVaultPathState] = useState<string | null>(null);
   const [vaultError, setVaultError] = useState<string | null>(null);
   const [isSelectingVault, setIsSelectingVault] = useState(false);
+  const [isLoadingVaultData, setIsLoadingVaultData] = useState(false);
+  const [notebooks, setNotebooks] = useState<NotebookSummary[]>([]);
+  const [recentNotes, setRecentNotes] = useState<NoteSummary[]>([]);
+  const [allNotes, setAllNotes] = useState<NoteSummary[]>([]);
+  const [selectedNotebookSlug, setSelectedNotebookSlug] = useState<string | null>(null);
+  const [activeNote, setActiveNote] = useState<ActiveNoteState | null>(null);
+  const [createModal, setCreateModal] = useState<CreateModalState | null>(null);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -195,17 +253,74 @@ export default function App() {
     }
   }, [theme]);
 
+  const refreshVaultData = useCallback(async () => {
+    setIsLoadingVaultData(true);
+    try {
+      const [loadedNotebooks, loadedRecent, loadedAll] = await Promise.all([
+        listNotebooks(),
+        listRecentNotes(10),
+        listRecentNotes(500),
+      ]);
+      setNotebooks(loadedNotebooks);
+      setRecentNotes(loadedRecent);
+      setAllNotes(loadedAll);
+      setSelectedNotebookSlug((prev) => {
+        if (prev && loadedNotebooks.some((nb) => nb.slug === prev)) {
+          return prev;
+        }
+        return loadedNotebooks[0]?.slug ?? null;
+      });
+      setVaultError(null);
+    } catch (err) {
+      setVaultError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsLoadingVaultData(false);
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
-    getVaultPath()
-      .then((path) => {
-        if (!cancelled) {
-          setVaultPathState(path);
+
+    async function loadInitialVault() {
+      try {
+        const path = await getVaultPath();
+        if (cancelled) {
+          return;
         }
-      })
-      .catch(() => {
+        setVaultPathState(path);
+        if (!path) {
+          return;
+        }
+        setIsLoadingVaultData(true);
+        try {
+          const [loadedNotebooks, loadedRecent, loadedAll] = await Promise.all([
+            listNotebooks(),
+            listRecentNotes(10),
+            listRecentNotes(500),
+          ]);
+          if (cancelled) {
+            return;
+          }
+          setNotebooks(loadedNotebooks);
+          setRecentNotes(loadedRecent);
+          setAllNotes(loadedAll);
+          setSelectedNotebookSlug(loadedNotebooks[0]?.slug ?? null);
+          setVaultError(null);
+        } catch (err) {
+          if (!cancelled) {
+            setVaultError(err instanceof Error ? err.message : String(err));
+          }
+        } finally {
+          if (!cancelled) {
+            setIsLoadingVaultData(false);
+          }
+        }
+      } catch {
         // Ignore when running outside the Tauri runtime (e.g. plain Vite preview).
-      });
+      }
+    }
+
+    loadInitialVault();
     return () => {
       cancelled = true;
     };
@@ -221,6 +336,8 @@ export default function App() {
       }
       const summary = await setVaultPath(selected);
       setVaultPathState(summary.path);
+      setActiveNote(null);
+      await refreshVaultData();
     } catch (err) {
       setVaultError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -228,23 +345,125 @@ export default function App() {
     }
   }
 
+  function handleSelectNavView(view: NavView) {
+    setActiveNote(null);
+    setActiveView(view);
+  }
+
+  function handleOpenNotebook(slug: string) {
+    setActiveNote(null);
+    setSelectedNotebookSlug(slug);
+    setActiveView("notebooks");
+  }
+
+  function handleOpenNote(note: NoteSummary, source: "home" | "notebooks") {
+    setSelectedNotebookSlug(note.notebookSlug);
+    setActiveNote({ note, source });
+  }
+
+  async function handleCreateNotebook(title: string, defaultWritingMode: WritingMode) {
+    const created = await createNotebook(title, defaultWritingMode);
+    await refreshVaultData();
+    setSelectedNotebookSlug(created.slug);
+  }
+
+  async function handleCreateNote(
+    notebookSlug: string,
+    title: string,
+    writingMode: WritingMode
+  ) {
+    const created = await createNote(notebookSlug, title, writingMode);
+    await refreshVaultData();
+    setSelectedNotebookSlug(notebookSlug);
+    setActiveNote({
+      note: created,
+      source: activeView === "notebooks" ? "notebooks" : "home",
+    });
+  }
+
+  const activeNoteNotebookTitle = activeNote
+    ? (notebooks.find((nb) => nb.slug === activeNote.note.notebookSlug)?.title ??
+      activeNote.note.notebookSlug)
+    : "";
+
   return (
     <div className="app-shell">
-      <LeftRail activeView={activeView} onSelectView={setActiveView} />
+      <LeftRail activeView={activeView} onSelectView={handleSelectNavView} />
 
       <main className="main-pane">
-        {activeView === "home" && <HomePlaceholder />}
-        {activeView === "notebooks" && <NotebooksPlaceholder />}
-        {activeView === "review" && <ReviewPlaceholder />}
-        {activeView === "settings" && (
-          <SettingsView
-            theme={theme}
-            onChangeTheme={setTheme}
-            vaultPath={vaultPath}
-            vaultError={vaultError}
-            isSelectingVault={isSelectingVault}
-            onSelectVaultFolder={handleSelectVaultFolder}
+        {activeNote ? (
+          <NotePlaceholderView
+            note={activeNote.note}
+            notebookTitle={activeNoteNotebookTitle}
+            source={activeNote.source}
+            onBackHome={() => {
+              setActiveNote(null);
+              setActiveView("home");
+            }}
+            onBackNotebooks={(slug) => {
+              setActiveNote(null);
+              if (slug) {
+                setSelectedNotebookSlug(slug);
+              }
+              setActiveView("notebooks");
+            }}
           />
+        ) : (
+          <>
+            {activeView === "home" && (
+              <HomeView
+                vaultPath={vaultPath}
+                vaultError={vaultError}
+                isSelectingVault={isSelectingVault}
+                isLoading={isLoadingVaultData}
+                notebooks={notebooks}
+                recentNotes={recentNotes}
+                onSelectVaultFolder={handleSelectVaultFolder}
+                onSelectNotebook={handleOpenNotebook}
+                onOpenNote={(note) => handleOpenNote(note, "home")}
+                onOpenCreateNotebook={() =>
+                  setCreateModal({ mode: "notebook", initialNotebookSlug: null })
+                }
+                onOpenCreateNote={() =>
+                  setCreateModal({
+                    mode: "note",
+                    initialNotebookSlug: selectedNotebookSlug ?? notebooks[0]?.slug ?? null,
+                  })
+                }
+              />
+            )}
+            {activeView === "notebooks" && (
+              <NotebooksView
+                vaultPath={vaultPath}
+                vaultError={vaultError}
+                isSelectingVault={isSelectingVault}
+                isLoading={isLoadingVaultData}
+                notebooks={notebooks}
+                notes={allNotes}
+                selectedNotebookSlug={selectedNotebookSlug}
+                onSelectVaultFolder={handleSelectVaultFolder}
+                onSelectNotebook={setSelectedNotebookSlug}
+                onOpenNote={(note) => handleOpenNote(note, "notebooks")}
+                onOpenCreateNotebook={() =>
+                  setCreateModal({ mode: "notebook", initialNotebookSlug: null })
+                }
+                onOpenCreateNote={(notebookSlug) =>
+                  setCreateModal({ mode: "note", initialNotebookSlug: notebookSlug })
+                }
+              />
+            )}
+            {activeView === "review" && <ReviewPlaceholder />}
+            {activeView === "settings" && (
+              <SettingsView
+                theme={theme}
+                onChangeTheme={setTheme}
+                vaultPath={vaultPath}
+                vaultError={vaultError}
+                isSelectingVault={isSelectingVault}
+                onSelectVaultFolder={handleSelectVaultFolder}
+              />
+            )}
+          </>
         )}
 
         <div className="status-indicator" role="status" aria-live="polite">
@@ -252,6 +471,22 @@ export default function App() {
           <span>Local</span>
         </div>
       </main>
+
+      {createModal && (
+        <CreateModal
+          mode={createModal.mode}
+          notebooks={notebooks}
+          initialNotebookSlug={createModal.initialNotebookSlug}
+          onClose={() => setCreateModal(null)}
+          onSwitchMode={(nextMode) =>
+            setCreateModal((prev) =>
+              prev ? { mode: nextMode, initialNotebookSlug: prev.initialNotebookSlug } : null
+            )
+          }
+          onCreateNotebook={handleCreateNotebook}
+          onCreateNote={handleCreateNote}
+        />
+      )}
     </div>
   );
 }
