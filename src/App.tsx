@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Moon, Sun } from "lucide-react";
+import { FolderOpen, Moon, Sun } from "lucide-react";
 import { LeftRail, type NavView } from "./components/LeftRail";
+import { getVaultPath, pickVaultFolder, setVaultPath } from "./lib/vault";
 
 type Theme = "dark" | "light";
 
@@ -97,9 +98,20 @@ function ReviewPlaceholder() {
 interface SettingsViewProps {
   theme: Theme;
   onChangeTheme: (theme: Theme) => void;
+  vaultPath: string | null;
+  vaultError: string | null;
+  isSelectingVault: boolean;
+  onSelectVaultFolder: () => void;
 }
 
-function SettingsView({ theme, onChangeTheme }: SettingsViewProps) {
+function SettingsView({
+  theme,
+  onChangeTheme,
+  vaultPath,
+  vaultError,
+  isSelectingVault,
+  onSelectVaultFolder,
+}: SettingsViewProps) {
   return (
     <section className="view-container" aria-labelledby="settings-title">
       <header className="view-header">
@@ -140,12 +152,27 @@ function SettingsView({ theme, onChangeTheme }: SettingsViewProps) {
         </div>
 
         <div className="settings-row">
-          <div>
-            <p className="settings-label">Storage</p>
-            <p className="settings-hint">
-              Local Vault 入出力・任意の GitHub バックアップ・.noirnote 形式は後続マイルストーンで実装予定です。
+          <div className="settings-row-main">
+            <p className="settings-label">Local Vault</p>
+            <p className="settings-path" title={vaultPath ?? undefined}>
+              {vaultPath ?? "Not set"}
             </p>
+            {vaultError && (
+              <p className="settings-error" role="alert">
+                {vaultError}
+              </p>
+            )}
           </div>
+
+          <button
+            type="button"
+            className="settings-button"
+            onClick={onSelectVaultFolder}
+            disabled={isSelectingVault}
+          >
+            <FolderOpen size={14} strokeWidth={1.5} aria-hidden="true" />
+            Select Folder
+          </button>
         </div>
       </div>
     </section>
@@ -155,6 +182,9 @@ function SettingsView({ theme, onChangeTheme }: SettingsViewProps) {
 export default function App() {
   const [activeView, setActiveView] = useState<NavView>("home");
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
+  const [vaultPath, setVaultPathState] = useState<string | null>(null);
+  const [vaultError, setVaultError] = useState<string | null>(null);
+  const [isSelectingVault, setIsSelectingVault] = useState(false);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -165,6 +195,39 @@ export default function App() {
     }
   }, [theme]);
 
+  useEffect(() => {
+    let cancelled = false;
+    getVaultPath()
+      .then((path) => {
+        if (!cancelled) {
+          setVaultPathState(path);
+        }
+      })
+      .catch(() => {
+        // Ignore when running outside the Tauri runtime (e.g. plain Vite preview).
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleSelectVaultFolder() {
+    setVaultError(null);
+    setIsSelectingVault(true);
+    try {
+      const selected = await pickVaultFolder();
+      if (!selected) {
+        return;
+      }
+      const summary = await setVaultPath(selected);
+      setVaultPathState(summary.path);
+    } catch (err) {
+      setVaultError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsSelectingVault(false);
+    }
+  }
+
   return (
     <div className="app-shell">
       <LeftRail activeView={activeView} onSelectView={setActiveView} />
@@ -174,7 +237,14 @@ export default function App() {
         {activeView === "notebooks" && <NotebooksPlaceholder />}
         {activeView === "review" && <ReviewPlaceholder />}
         {activeView === "settings" && (
-          <SettingsView theme={theme} onChangeTheme={setTheme} />
+          <SettingsView
+            theme={theme}
+            onChangeTheme={setTheme}
+            vaultPath={vaultPath}
+            vaultError={vaultError}
+            isSelectingVault={isSelectingVault}
+            onSelectVaultFolder={handleSelectVaultFolder}
+          />
         )}
 
         <div className="status-indicator" role="status" aria-live="polite">
