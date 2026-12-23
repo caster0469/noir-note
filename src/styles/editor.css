@@ -1,0 +1,469 @@
+/* Noir flat monochrome styles for TipTap block editor & slash menu.
+ * Zero drop-shadows, zero gradients, strictly calm monochrome tokens. */
+
+.note-editor-shell {
+  position: relative;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding-bottom: var(--space-14);
+}
+
+/* Minimal slim top bar */
+.editor-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 36px;
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-8);
+  border-bottom: 1px solid var(--border);
+}
+
+.editor-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  flex: 1;
+}
+
+.editor-back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 4px 8px;
+  margin-left: -8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  border-radius: var(--radius-sm);
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.editor-back-button:hover {
+  color: var(--text);
+  background-color: var(--surface-hover);
+}
+
+.editor-topbar-divider {
+  width: 1px;
+  height: 14px;
+  background-color: var(--border);
+  flex-shrink: 0;
+}
+
+.editor-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.editor-breadcrumb-link {
+  max-width: 180px;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  font-size: 12px;
+  color: var(--text-muted);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.editor-breadcrumb-link:hover {
+  color: var(--text);
+  background-color: var(--surface-hover);
+}
+
+.editor-breadcrumb-sep {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  opacity: 0.55;
+}
+
+.editor-breadcrumb-current {
+  min-width: 0;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.editor-save-status {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.editor-save-status.is-error {
+  color: var(--accent-crimson);
+}
+
+/* Editable canvas */
+.editor-canvas {
+  max-width: 680px;
+  margin: 0 auto;
+  padding-top: var(--space-2);
+}
+
+.editor-title-input {
+  display: block;
+  width: 100%;
+  margin: 0 0 var(--space-6);
+  padding: 0;
+  font-family: inherit;
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+}
+
+.editor-title-input::placeholder {
+  color: var(--text-muted);
+  opacity: 0.55;
+}
+
+.editor-content-wrap {
+  min-height: 360px;
+}
+
+/* TipTap prose styling */
+.noir-tiptap {
+  outline: none;
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--text);
+  caret-color: var(--text);
+  word-break: break-word;
+}
+
+.noir-tiptap > * {
+  margin: 0 0 0.75em;
+}
+
+.noir-tiptap > *:last-child {
+  margin-bottom: 0;
+}
+
+/* Empty node placeholder */
+.noir-tiptap p.is-editor-empty:first-child::before,
+.noir-tiptap p.is-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--text-muted);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.noir-tiptap h1 {
+  margin: 1.4em 0 0.5em;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.noir-tiptap h2 {
+  margin: 1.3em 0 0.45em;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+.noir-tiptap h3 {
+  margin: 1.15em 0 0.4em;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.noir-tiptap h1:first-child,
+.noir-tiptap h2:first-child,
+.noir-tiptap h3:first-child {
+  margin-top: 0.25em;
+}
+
+.noir-tiptap p {
+  margin: 0 0 0.7em;
+}
+
+.noir-tiptap strong {
+  font-weight: 600;
+}
+
+.noir-tiptap em {
+  font-style: italic;
+}
+
+.noir-tiptap s {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.noir-tiptap code {
+  padding: 1px 5px;
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  color: var(--text);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.noir-tiptap mark {
+  padding: 0 2px;
+  color: var(--text);
+  background-color: var(--surface-hover);
+  border-bottom: 1px solid var(--text-muted);
+  border-radius: 2px;
+}
+
+.noir-tiptap ul,
+.noir-tiptap ol {
+  margin: 0.4em 0 0.85em;
+  padding-left: 1.5em;
+}
+
+.noir-tiptap li {
+  margin: 0.2em 0;
+}
+
+.noir-tiptap li > p {
+  margin: 0;
+}
+
+/* Task / checkbox list */
+.noir-tiptap ul.editor-task-list {
+  list-style: none;
+  padding-left: 0;
+}
+
+.editor-task-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0.3em 0;
+}
+
+.editor-task-checkbox-wrap {
+  display: inline-flex;
+  align-items: center;
+  height: 1.8em;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.editor-task-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  border: 1px solid var(--text-muted);
+  border-radius: 3px;
+  background-color: transparent;
+  cursor: pointer;
+  position: relative;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.editor-task-checkbox:checked {
+  background-color: var(--text);
+  border-color: var(--text);
+}
+
+.editor-task-checkbox:checked::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--bg);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.editor-task-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.editor-task-item[data-checked="true"] > .editor-task-content {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+/* Blockquote */
+.noir-tiptap blockquote {
+  margin: 0.9em 0;
+  padding: 2px 0 2px var(--space-4);
+  border-left: 2px solid var(--border);
+  color: var(--text-muted);
+}
+
+.noir-tiptap blockquote > p:last-child {
+  margin-bottom: 0;
+}
+
+/* Code block */
+.noir-tiptap pre {
+  margin: 1em 0;
+  padding: var(--space-4);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+}
+
+.noir-tiptap pre code {
+  padding: 0;
+  background: transparent;
+  border: none;
+  font-size: inherit;
+}
+
+/* Horizontal rule */
+.noir-tiptap hr {
+  margin: var(--space-6) 0;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+
+/* Custom Callout block: calm flat 1px monochrome box */
+.noir-tiptap .editor-callout {
+  margin: 1em 0;
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.noir-tiptap .editor-callout > p:last-child {
+  margin-bottom: 0;
+}
+
+.noir-tiptap .editor-callout[data-callout-meta]::before {
+  content: attr(data-callout-meta);
+  display: block;
+  margin-bottom: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+}
+
+/* Preserved future-milestone directive stub */
+.noir-tiptap .editor-directive-stub {
+  margin: 1em 0;
+  padding: var(--space-3) var(--space-4);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  user-select: none;
+}
+
+.noir-tiptap .editor-directive-stub.ProseMirror-selectednode {
+  border-color: var(--text-muted);
+  color: var(--text);
+}
+
+/* Slash command popup */
+.slash-menu {
+  position: absolute;
+  z-index: 40;
+  width: 248px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 4px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.slash-menu-empty {
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.slash-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  transition: background-color 100ms ease;
+}
+
+.slash-menu-item.is-selected,
+.slash-menu-item:hover {
+  background-color: var(--surface-hover);
+}
+
+.slash-menu-icon {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.slash-menu-item.is-selected .slash-menu-icon,
+.slash-menu-item:hover .slash-menu-icon {
+  color: var(--text);
+  border-color: var(--text-muted);
+}
+
+.slash-menu-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.slash-menu-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.slash-menu-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+}
