@@ -6,12 +6,12 @@ import {
   useRef,
   useState,
 } from "react";
+import Highlight from "@tiptap/extension-highlight";
 import Placeholder from "@tiptap/extension-placeholder";
 import {
   type Editor,
   EditorContent,
   type JSONContent,
-  Mark,
   mergeAttributes,
   Node,
   useEditor,
@@ -40,6 +40,7 @@ import {
 } from "../lib/markdown";
 import { readNote, writeNote } from "../lib/vault";
 import type { NoteSummary } from "../types/vault";
+import { EditorToolbar } from "./EditorToolbar";
 
 type SaveStatus = "idle" | "loading" | "saving" | "saved" | "error";
 
@@ -172,15 +173,18 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
 
 // --- Custom TipTap extensions (no extra packages required) ---
 
-const HighlightMark = Mark.create({
-  name: "highlight",
-  parseHTML() {
-    return [{ tag: "mark" }];
+const HighlightMark = Highlight.extend({
+  addAttributes() {
+    return {
+      color: {
+        default: null,
+        parseHTML: (element) => element.getAttribute("data-color"),
+        renderHTML: (attributes) =>
+          attributes.color ? { "data-color": String(attributes.color) } : {},
+      },
+    };
   },
-  renderHTML({ HTMLAttributes }) {
-    return ["mark", mergeAttributes(HTMLAttributes), 0];
-  },
-});
+}).configure({ multicolor: true });
 
 const CalloutNode = Node.create({
   name: "callout",
@@ -881,6 +885,8 @@ export function NoteEditor({
           {saveLabel}
         </span>
       </header>
+
+      <EditorToolbar editor={editor} />
 
       <div className="editor-canvas">
         {loadError ? (
