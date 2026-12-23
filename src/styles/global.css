@@ -297,6 +297,49 @@ button:focus-visible {
   color: var(--text);
 }
 
+.settings-row-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.settings-path {
+  margin: 0;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.settings-error {
+  margin: var(--space-1) 0 0;
+  font-size: 12px;
+  color: var(--accent-crimson);
+}
+
+.settings-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.settings-button:hover:not(:disabled) {
+  background-color: var(--surface-hover);
+}
+
+.settings-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* Quiet bottom-right local status indicator */
 .status-indicator {
   position: fixed;
